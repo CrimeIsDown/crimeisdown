@@ -16,6 +16,7 @@ test("demo search sends queries, renders results and handles empty results", asy
   await expect(page.locator(".transcript-result")).toContainText(
     "Michigan Avenue",
   );
+  await expect(page.locator("[data-timeline]")).toBeHidden();
   const input = page.locator("#transcript-query input[type=search]");
   await expect(input).toHaveValue("dispatch");
   const query = page.waitForRequest(
@@ -116,4 +117,43 @@ test("archive month selection retains the paid search query", async ({
   await expect(
     page.locator("#transcript-query input[type=search]"),
   ).toHaveValue("dispatch");
+});
+
+test("private timeline retains ordered citations and reopens the original call", async ({
+  page,
+}, info) => {
+  await login(page);
+  const name = "Timeline " + info.project.name;
+  await page.goto("/transcripts/search?calls_2026_10[query]=timeline");
+  await expect(page.locator(".transcript-result")).toHaveCount(2);
+  page.once("dialog", (dialog) => dialog.accept(name));
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const panel = page.locator("[data-timeline]");
+  const rows = panel.locator("li");
+  await expect(panel.locator("option:checked")).toHaveText(name);
+  await page.locator("#hit-e2e-call-1 [data-cite]").click();
+  await expect(rows).toHaveCount(1);
+  await page.locator("#hit-earlier [data-cite]").click();
+  await expect(rows).toHaveCount(2);
+  await page.reload();
+  await expect(panel).toBeVisible();
+  await showFilters(page);
+  await page.getByRole("link", { name, exact: true }).click();
+  await expect(rows.first()).toContainText("Call earlier");
+  await expect(rows.last()).toContainText("chi_cpd / Chi PD Zone 7");
+  await expect(panel).not.toContainText("Michigan Avenue");
+  await rows.first().getByRole("button").click();
+  await expect(rows).toHaveCount(1);
+  await rows.last().getByRole("link").click();
+  await expect(page).toHaveURL(/#hit-e2e-call-1$/);
+  expect(
+    new URL(page.url()).searchParams.get("calls_2026_10[range][start_time]"),
+  ).toBe("1793422800:1793422800");
+  const source = page.locator("#hit-e2e-call-1.selected");
+  await expect(source).toContainText("Michigan Avenue");
+  const audio = page.waitForResponse(api + "/e2e/recording.mp3");
+  await source.getByRole("button", { name: "Play Audio" }).click();
+  expect((await audio).ok()).toBeTruthy();
+  await expect(panel.locator("option:checked")).toHaveText(name);
+  await expect(rows).toHaveCount(1);
 });

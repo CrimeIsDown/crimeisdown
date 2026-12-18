@@ -187,3 +187,12 @@ fieldset .talkgroup-list {
   .ais-CurrentRefinements-category { max-width: 100%; }
   .ais-CurrentRefinements-categoryLabel { overflow-wrap: anywhere; }
 }
+
+[data-transcript-search]:not([data-timeline-active]) [data-cite] {
+  display: none;
+}
+
+[data-timeline] ol {
+  max-height: 35vh;
+  overflow-y: auto;
+}

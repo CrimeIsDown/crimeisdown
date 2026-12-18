@@ -1,4 +1,5 @@
 import "flatpickr/dist/flatpickr.css";
+import { mountTimeline } from "./research-timeline";
 import fireStations from "../../public/data/city_data/fire_stations.json";
 import instantsearch, { type UiState } from "instantsearch.js";
 import { instantMeiliSearch } from "@meilisearch/instant-meilisearch";
@@ -202,6 +203,9 @@ export async function mountTranscriptSearch() {
       notice.hidden = true;
       root.querySelector<HTMLElement>("[data-save-search-button]")!.hidden = true;
     }
+    const timeline = paid && features.transcript_search && !onMap
+      ? mountTimeline(root, account.id, writeSaved)
+      : null;
     const search = instantsearch({
       indexName: index,
       searchClient: instantMeiliSearch(config.MEILISEARCH_URL, key, {
@@ -363,6 +367,7 @@ export async function mountTranscriptSearch() {
               Boolean(account?.is_admin),
               onMap,
               search.getUiState(),
+              Boolean(timeline),
             );
           },
         },
@@ -632,11 +637,12 @@ export async function mountTranscriptSearch() {
     root.querySelector<HTMLElement>("[data-search-controls]")!.hidden = false;
     search.start();
     const savedList = root.querySelector<HTMLElement>("[data-saved-searches]")!;
-    async function listSaved() {
+    async function listSaved(preferred?: number) {
       const response = await request("/api/savedSearches");
       if (!response.ok) return;
       savedList.replaceChildren();
       const payload = await response.json();
+      timeline?.(payload, preferred);
       for (const saved of payload) {
         const row = document.createElement("div");
         row.className = "list-group list-group-horizontal pb-2";
@@ -650,6 +656,7 @@ export async function mountTranscriptSearch() {
           currentIndex,
         );
         link.href = window.location.pathname + latest.search + latest.hash;
+        if (timeline && saved.timeline) link.hash = "timeline-" + saved.id;
         link.className = "list-group-item list-group-item-action";
         link.textContent = saved.name;
         row.append(link);
@@ -691,7 +698,7 @@ export async function mountTranscriptSearch() {
           remove.setAttribute("aria-label", "Delete " + saved.name);
           remove.className = "btn btn-danger btn-sm list-group-item";
           remove.addEventListener("click", async () => {
-            if (window.confirm('Delete saved search "' + saved.name + '"?')) {
+            if (window.confirm('Delete saved search and its timeline "' + saved.name + '"?')) {
               try {
                 await writeSaved("DELETE", "/api/savedSearches/" + saved.id);
                 await listSaved();
@@ -730,6 +737,7 @@ export async function mountTranscriptSearch() {
             ? "Your session could not be verified. Please sign in again."
             : "Could not save your search. Check your membership and try again.",
         );
+      return response;
     }
     function savedUrl() {
       const state = structuredClone(search.getUiState());
@@ -750,11 +758,11 @@ export async function mountTranscriptSearch() {
         const name = window.prompt("Enter a name for this search")?.trim();
         if (!name) return;
         try {
-          await writeSaved("POST", "/api/savedSearches", {
+          const created = await writeSaved("POST", "/api/savedSearches", {
             name,
             url: savedUrl(),
           });
-          await listSaved();
+          await listSaved((await created.json()).id);
         } catch (error) {
           status.textContent = String(error);
           notice.hidden = false;
@@ -815,6 +823,7 @@ export function renderHit(
   admin = false,
   map = false,
   view: UiState = {},
+  canCite = false,
 ): string {
   const sort = view[index]?.sortBy || index + ":start_time:desc";
   const id = escape(hit.id);
@@ -926,7 +935,12 @@ export function renderHit(
     "digital tdma",
     "digital",
   );
-  return `<article id="hit-${id}" class="transcript-result"><div class="row"><div class="col-lg-5 collapse d-md-block order-lg-2" id="hit-${id}-metadata-col"><p class="d-none d-md-block">${time}</p><p><span class="badge text-bg-light me-1">Duration: ${escape(hit.call_length)}s</span><a href="https://openmhz.com/system/${escape(encodeURIComponent(String(hit.short_name)))}?filter-type=talkgroup&filter-code=${escape(encodeURIComponent(String(hit.talkgroup)))}&time=${start * 1000 + 1}" class="badge text-bg-secondary me-1" target="_blank" rel="noopener noreferrer">TG ${escape(hit.talkgroup)}</a><span class="badge text-bg-secondary me-1">${escape(audioType.charAt(0).toUpperCase() + audioType.slice(1))}</span>${delayed ? '<span class="badge text-bg-warning me-1" title="From an official Broadcastify.com stream of an encrypted channel">Encrypted / Delayed 30mins</span>' : ""}${admin ? `<button class="badge text-bg-light btn btn-sm btn-light" data-bs-toggle="modal" data-bs-target="#metadata-${id}">Raw Data</button>` : ""}</p><p class="fst-italic">${escape(hit.talkgroup_group)} / <strong>${escape(hit.talkgroup_description)}</strong></p>${audio ? `<div class="transcript-playback" hidden><a href="${audio}" class="btn btn-sm btn-primary mt-2" target="_blank" rel="noopener noreferrer">${icon("Download")} Download Audio</a></div>` : ""}</div><div class="col"><h4 class="fs-6"><button type="button" class="btn btn-sm btn-success" data-play-audio aria-label="Play Audio" ${audio ? "" : "disabled"}>${icon("Play")}</button> <a href="${escape(context)}" class="btn btn-sm btn-primary" aria-label="Show call context" title="Show call context">${icon("Filter")}</a> <button type="button" class="btn btn-sm btn-info d-md-none" data-bs-toggle="collapse" data-bs-target="#hit-${id}-metadata-col" aria-controls="hit-${id}-metadata-col" aria-expanded="false" aria-label="More Details">${icon("CircleInfo")}</button> ${escape(hit.talkgroup_tag)} <span class="badge text-bg-${color} ms-1 me-1">${escape(group)}</span></h4>${map ? `<p><span class="badge text-bg-light fs-6">📍 ${escape(hit.geo_formatted_address)}</span></p>` : ""}<p class="text-small d-md-none">${time}</p><blockquote class="blockquote">${transcript}</blockquote></div></div>${admin ? `<div class="modal fade metadata-modal" id="metadata-${id}" tabindex="-1" aria-label="Raw Result Data"><div class="modal-dialog modal-xl"><div class="modal-content"><div class="modal-header"><h5>Raw Result Data</h5><button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><pre>${escape(JSON.stringify(hit, null, 2))}</pre></div></div></div></div>` : ""}</article>`;
+  const citation = canCite ? JSON.stringify({
+    index, id: String(hit.id), system: hit.short_name,
+    tag: hit.talkgroup_tag, start, delayed,
+  }) : "";
+  const cite = citation ? `<button class="btn btn-outline-primary btn-sm" type="button" data-cite="${escape(citation)}">Add to timeline</button>` : "";
+  return `<article id="hit-${id}" class="transcript-result"><div class="row"><div class="col-lg-5 collapse d-md-block order-lg-2" id="hit-${id}-metadata-col"><p class="d-none d-md-block">${time}</p><p><span class="badge text-bg-light me-1">Duration: ${escape(hit.call_length)}s</span><a href="https://openmhz.com/system/${escape(encodeURIComponent(String(hit.short_name)))}?filter-type=talkgroup&filter-code=${escape(encodeURIComponent(String(hit.talkgroup)))}&time=${start * 1000 + 1}" class="badge text-bg-secondary me-1" target="_blank" rel="noopener noreferrer">TG ${escape(hit.talkgroup)}</a><span class="badge text-bg-secondary me-1">${escape(audioType.charAt(0).toUpperCase() + audioType.slice(1))}</span>${delayed ? '<span class="badge text-bg-warning me-1" title="From an official Broadcastify.com stream of an encrypted channel">Encrypted / Delayed 30mins</span>' : ""}${admin ? `<button class="badge text-bg-light btn btn-sm btn-light" data-bs-toggle="modal" data-bs-target="#metadata-${id}">Raw Data</button>` : ""}</p><p class="fst-italic">${escape(hit.talkgroup_group)} / <strong>${escape(hit.talkgroup_description)}</strong></p>${audio ? `<div class="transcript-playback" hidden><a href="${audio}" class="btn btn-sm btn-primary mt-2" target="_blank" rel="noopener noreferrer">${icon("Download")} Download Audio</a></div>` : ""}</div><div class="col"><h4 class="fs-6"><button type="button" class="btn btn-sm btn-success" data-play-audio aria-label="Play Audio" ${audio ? "" : "disabled"}>${icon("Play")}</button> <a href="${escape(context)}" class="btn btn-sm btn-primary" aria-label="Show call context" title="Show call context">${icon("Filter")}</a> <button type="button" class="btn btn-sm btn-info d-md-none" data-bs-toggle="collapse" data-bs-target="#hit-${id}-metadata-col" aria-controls="hit-${id}-metadata-col" aria-expanded="false" aria-label="More Details">${icon("CircleInfo")}</button> ${escape(hit.talkgroup_tag)} <span class="badge text-bg-${color} ms-1 me-1">${escape(group)}</span></h4>${map ? `<p><span class="badge text-bg-light fs-6">📍 ${escape(hit.geo_formatted_address)}</span></p>` : ""}<p class="text-small d-md-none">${time}</p><blockquote class="blockquote">${transcript}</blockquote>${cite}</div></div>${admin ? `<div class="modal fade metadata-modal" id="metadata-${id}" tabindex="-1" aria-label="Raw Result Data"><div class="modal-dialog modal-xl"><div class="modal-content"><div class="modal-header"><h5>Raw Result Data</h5><button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><pre>${escape(JSON.stringify(hit, null, 2))}</pre></div></div></div></div>` : ""}</article>`;
 }
 
 async function waitForGoogle(): Promise<
