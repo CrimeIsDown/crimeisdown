@@ -130,3 +130,68 @@ def test_membership_and_admin_bindings_are_configurable(pair):
         client.get("/api/config/notifications.json", headers=bearer()).status_code
         == 200
     )
+
+
+def test_private_timeline(pair):
+    base = "/api/savedSearches"
+    row = request_json(
+        pair, "POST", base, {"name": "Test", "url": "/transcripts/search"}
+    )
+    path = f"{base}/{row['id']}/timeline"
+    call = {
+        "index": "calls_2026_10",
+        "id": "fixture-1",
+        "start": 1793422800,
+        "system": "chi_cpd",
+        "tag": "Zone 7",
+        "delayed": False,
+    }
+    request_json(pair, "POST", path, {**call, "audio_url": "invalid"}, status=422)
+    request_json(pair, "POST", path, {**call, "index": "calls_demo"}, status=422)
+    request_json(pair, "POST", path, call, user=2, status=404)
+    request_json(pair, "POST", path, call, user=4, status=403)
+    assert request_json(pair, "POST", path, call) == [call]
+    assert request_json(pair, "POST", path, call) == [call]
+    delayed = {**call, "id": "fixture-2", "start": call["start"] + 5, "delayed": True}
+    assert request_json(pair, "POST", path, delayed) == [delayed, call]
+    assert request_json(pair, "GET", base)[0]["timeline"] == [delayed, call]
+    assert "timeline" not in request_json(pair, "GET", path.removesuffix("/timeline"))
+    request_json(pair, "DELETE", path, call, user=2, status=404)
+    assert request_json(pair, "DELETE", path, call) == [delayed]
+    db = pair[1].state.db
+    with db.session() as session:
+        db.change(
+            session,
+            "saved_searches",
+            row["id"],
+            {"is_global": True},
+            pair[1].state.services.now(),
+        )
+        session.commit()
+    assert "timeline" not in request_json(pair, "GET", base, user=2)[0]
+    request_json(pair, "POST", path, call, status=404)
+
+
+def test_saved_search_before_timeline_schema_rollout(pair):
+    db = pair[1].state.db
+    with db.engine.begin() as connection:
+        connection.exec_driver_sql("ALTER TABLE saved_searches DROP COLUMN timeline")
+    base = "/api/savedSearches"
+    row = request_json(
+        pair, "POST", base, {"name": "Test", "url": "/transcripts/search"}
+    )
+    assert "timeline" not in request_json(pair, "GET", base)[0]
+    request_json(
+        pair,
+        "POST",
+        f"{base}/{row['id']}/timeline",
+        {
+            "index": "calls_2026_10",
+            "id": "fixture-1",
+            "start": 1793422800,
+            "system": "chi_cpd",
+            "tag": "Zone 7",
+            "delayed": False,
+        },
+        status=503,
+    )

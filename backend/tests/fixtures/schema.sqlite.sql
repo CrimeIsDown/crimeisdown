@@ -5,7 +5,7 @@ CREATE TABLE "failed_jobs" ("id" integer primary key autoincrement not null, "uu
 CREATE TABLE "notification_channels" ("id" integer primary key autoincrement not null, "user_id" integer not null, "service" varchar not null, "path" varchar not null, "created_at" datetime, "updated_at" datetime, foreign key("user_id") references "users"("id"));
 CREATE TABLE "password_resets" ("email" varchar not null, "token" varchar not null, "created_at" datetime, primary key ("email"));
 CREATE TABLE "personal_access_tokens" ("id" integer primary key autoincrement not null, "tokenable_type" varchar not null, "tokenable_id" integer not null, "name" varchar not null, "token" varchar not null, "abilities" text, "last_used_at" datetime, "expires_at" datetime, "created_at" datetime, "updated_at" datetime);
-CREATE TABLE "saved_searches" ("id" integer primary key autoincrement not null, "user_id" integer not null, "name" varchar not null, "url" text not null, "is_global" tinyint(1) not null default '0', "created_at" datetime, "updated_at" datetime, foreign key("user_id") references "users"("id"));
+CREATE TABLE "saved_searches" ("id" integer primary key autoincrement not null, "user_id" integer not null, "name" varchar not null, "url" text not null, "timeline" text, "is_global" tinyint(1) not null default '0', "created_at" datetime, "updated_at" datetime, foreign key("user_id") references "users"("id"));
 DELETE FROM "sqlite_sequence";
 INSERT INTO "sqlite_sequence" VALUES('users',0);
 INSERT INTO "sqlite_sequence" VALUES('transcript_subscriptions',0);

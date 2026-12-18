@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 import logging
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any, cast
@@ -364,6 +365,9 @@ def create_app(
     def resource(kind: Any, url: Any) -> Any:
         def present(row: Any, listing: Any = False) -> Any:
             result = serialized(row)
+            # Only the entitlement-checked private listing includes citations.
+            if kind == "saved_searches":
+                result.pop("timeline", None)
             if kind == "transcript_subscriptions":
                 for field in ("keywords", "ignore_keywords", "location"):
                     if result.get(field) is not None:
@@ -497,6 +501,12 @@ def create_app(
             result = []
             for row in rows:
                 item = present(row, listing=True)
+                if (
+                    kind == "saved_searches"
+                    and not row["is_global"]
+                    and "timeline" in row
+                ):
+                    item["timeline"] = decoded(row["timeline"], [])
                 if kind == "transcript_subscriptions":
                     item["notification_channels"] = [
                         r["notification_channel_id"]
@@ -586,6 +596,61 @@ def create_app(
                 cast(Callable[..., Any], endpoint),
                 methods=methods,
             )
+
+    @app.post("/api/savedSearches/{id}/timeline")
+    @app.delete("/api/savedSearches/{id}/timeline")
+    async def edit_timeline(id: int, request: Request) -> Any:
+        user = require_user(request)
+        session = request.state.db
+        if not services.can_search(session, user):
+            raise HTTPException(403, "Transcript search access required.")
+        call = await payload(request)
+        if (
+            set(call) != {"index", "id", "start", "system", "tag", "delayed"}
+            or not all(
+                isinstance(call[k], str) for k in ("index", "id", "system", "tag")
+            )
+            or not re.fullmatch(r"calls_20[0-9]{2}_(0[1-9]|1[0-2])", call["index"])
+            or not re.fullmatch(r"[a-zA-Z0-9_.:-]{1,128}", call["id"])
+            or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", call["system"])
+            or len(call["tag"]) > 160
+            or type(call["start"]) is not int
+            or not 1672531200 <= call["start"] < 4102444800
+            or type(call["delayed"]) is not bool
+        ):
+            raise HTTPException(422, "Invalid call reference.")
+        row = db.get(session, "saved_searches", id, lock=True)
+        if not row or row["user_id"] != user["id"] or row["is_global"]:
+            raise HTTPException(404, "Private search not found.")
+        if "timeline" not in row:
+            raise HTTPException(503, "Timeline storage unavailable.")
+        entries = decoded(row["timeline"], [])
+        existing = next(
+            (
+                entry
+                for entry in entries
+                if entry["index"] == call["index"] and entry["id"] == call["id"]
+            ),
+            None,
+        )
+        if request.method == "DELETE":
+            if not existing:
+                return entries
+            entries.remove(existing)
+        else:
+            if existing:
+                return entries
+            if len(entries) >= 100:
+                raise HTTPException(422, "Timeline limit reached.")
+            entries.append(call)
+            entries.sort(
+                key=lambda entry: (
+                    entry["start"] - 1800 * entry["delayed"],
+                    entry["id"],
+                )
+            )
+        db.change(session, "saved_searches", id, {"timeline": entries}, services.now())
+        return entries
 
     resource("saved_searches", "savedSearches")
     resource("notification_channels", "notificationChannels")

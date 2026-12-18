@@ -31,7 +31,12 @@ export async function installSearchProvider(page: Page) {
         raw_metadata: "{}",
         raw_audio_url: "http://127.0.0.1:8765/e2e/recording.mp3",
       };
-      const hits = text === "nomatch" ? [] : [hit];
+      const hits =
+        text === "nomatch"
+          ? []
+          : text === "timeline"
+            ? [hit, { ...hit, id: "earlier", start_time: hit.start_time - 60 }]
+            : [hit];
       return {
         indexUid: query.indexUid,
         query: text,

@@ -45,6 +45,13 @@ const { map = false } = Astro.props;
       <a class="btn btn-primary" href="https://www.patreon.com/EricTendian" target="_blank" rel="noopener noreferrer">Search current traffic with Patreon</a>
       <p class="small mt-2 mb-0">Choose a Patreon tier with transcript-search access. AI transcripts can contain errors.</p>
     </div>
+    <section data-timeline hidden class="border rounded p-3 my-2 text-break" aria-label="Private timeline">
+      <h2 class="h5">Private timeline</h2>
+      <select class="form-select mb-2" aria-label="Timeline for saved search"></select>
+      <p class="small mb-1">CrimeIsDown scanner archive · Chicago time. Automated transcripts can contain errors. Verify each call against available audio.</p>
+      <p role="status" class="mb-1"></p>
+      <ol class="mb-0"></ol>
+    </section>
     <div id="transcript-current" class="mt-2"></div><div id="transcript-stats" class="mb-1" role="status"></div>
     {map && <><h5>Experimental map of radio calls</h5><p class="text-danger" data-map-membership hidden>Sorry, you must be at the Captain tier or above on Patreon to access the map of calls (currently an experimental feature).</p><div id="geo-search" class="ais-GeoSearch-map mb-1"></div></>}
     <div id="transcript-hits"></div><div id="transcript-pagination" class="mt-3"></div>
