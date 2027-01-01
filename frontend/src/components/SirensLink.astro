@@ -1,0 +1,13 @@
+---
+import { sirensUrl, type SirensPlacement } from "@/lib/sirens";
+
+interface Props {
+  placement: SirensPlacement;
+  streamName?: string;
+}
+
+const { placement, streamName } = Astro.props;
+---
+<a href={sirensUrl(placement, streamName)} target="_blank" rel="noopener noreferrer">
+  <slot /> <span aria-hidden="true">&nearr;</span>
+</a>

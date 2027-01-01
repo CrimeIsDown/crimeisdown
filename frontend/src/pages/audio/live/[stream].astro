@@ -1,4 +1,5 @@
 ---
+import SirensLink from "@/components/SirensLink.astro";
 import LiveStreamPlayer from "@/components/audio/LiveStreamPlayer";
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import { audioStreams } from "@/lib/audio/data";
@@ -50,6 +51,7 @@ if (!stream) {
         ) : <LiveStreamPlayer client:only="react" slug={stream.slug} autoplay={autoplay} />}
 
 
+        <p class="mt-2"><SirensLink placement="stream" streamName={stream.name}>Ask Sirens about this feed</SirensLink></p>
         {stream.openmhz ? (
           <>
             <h2 class="h4 mt-3">Transmission-based stream/archive</h2>
