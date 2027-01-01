@@ -1,4 +1,5 @@
 ---
+import SirensLink from "@/components/SirensLink.astro";
 import "@/styles/scanner-feed-list.css";
 import ArchiveMembership from "@/components/audio/ArchiveMembership";
 import AudioRangeExport from "@/components/audio/AudioRangeExport";
@@ -27,6 +28,7 @@ const ucrCodes = loadUcrCodes();
         </div>
         <div class="mb-3">
           <VirtualScanner client:only="react" />
+          <p class="mt-2"><SirensLink placement="listen">Heard something? Ask Sirens</SirensLink></p>
         </div>
         <div>
           <h3>General #ChicagoScanner feed</h3>
